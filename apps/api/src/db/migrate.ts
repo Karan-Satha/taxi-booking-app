@@ -1,14 +1,23 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { databaseConfigured, pool } from '../config/database.js';
+import { Pool } from 'pg';
+import { env } from '../config/env.js';
 
-if (!databaseConfigured || !pool) {
-  throw new Error('DATABASE_URL is required to run migrations. Configure apps/api/.env first.');
+const migrationUrl = env.DATABASE_MIGRATION_URL || env.DATABASE_URL;
+if (!migrationUrl) {
+  throw new Error('DATABASE_URL or DATABASE_MIGRATION_URL is required to run migrations.');
 }
+
+const migrationPool = new Pool({
+  connectionString: migrationUrl,
+  ssl: env.PG_SSL === 'true' ? { rejectUnauthorized: true } : undefined,
+  max: 2,
+  connectionTimeoutMillis: 15000,
+});
 
 const migrationsDirectory = fileURLToPath(new URL('../../../../database/migrations/', import.meta.url));
 const migrations = (await readdir(migrationsDirectory)).filter((name) => name.endsWith('.sql')).sort();
-const connection = await pool.connect();
+const connection = await migrationPool.connect();
 
 try {
   await connection.query('SELECT pg_advisory_lock(796418205)');
@@ -41,5 +50,5 @@ try {
 } finally {
   await connection.query('SELECT pg_advisory_unlock(796418205)').catch(() => undefined);
   connection.release();
-  await pool.end();
+  await migrationPool.end();
 }

@@ -15,7 +15,7 @@ services:
       - key: WEB_ORIGIN
         value: https://heathrow-drive-web-demo.onrender.com
       - key: PG_SSL
-        value: "false"
+        value: "true"
       - key: SESSION_SECRET
         generateValue: true
       - key: DEMO_MODE

@@ -10,6 +10,7 @@ const envSchema = z.object({
   WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
   DEMO_MODE: z.enum(['true', 'false']).default('false'),
   DATABASE_URL: z.string().optional(),
+  DATABASE_MIGRATION_URL: z.string().url().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
   SUPPORT_EMAIL: optionalEmail,
