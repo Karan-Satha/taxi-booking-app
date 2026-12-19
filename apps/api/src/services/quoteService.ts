@@ -6,6 +6,7 @@ import type { JourneyQuote, QuoteInput, VehicleOption } from '../types/booking.j
 import { calculateFare } from './fareCalculator.js';
 import { getSharedCache, setSharedCache } from './sharedCache.js';
 import { fetchMapsJson } from './mapsHttp.js';
+import { geoapifySearch } from './geoapify.js';
 import { quoteSchema } from '../validation/booking.js';
 
 interface FarePlan {
@@ -62,7 +63,8 @@ function numberFromCapacity(value: string | number): number {
 async function geocode(address: string): Promise<[number, number]> {
   const normalizedAddress = address.trim().replace(/\s+/g, ' ').toLowerCase();
   const addressHash = createHmac('sha256', env.SESSION_SECRET).update(normalizedAddress).digest('hex');
-  const cacheKey = `quote-geocode:${addressHash}`;
+  const provider = env.GEOAPIFY_API_KEY ? 'geoapify' : 'photon';
+  const cacheKey = `quote-geocode:${provider}:${addressHash}`;
   const cached = await getSharedCache<[number, number]>(cacheKey);
   if (cached) return cached;
   const url = new URL(serviceUrl(env.GEOCODER_BASE_URL, '/api'));
@@ -74,7 +76,9 @@ async function geocode(address: string): Promise<[number, number]> {
   url.searchParams.set('lon', '-0.1276');
   url.searchParams.set('zoom', '8');
 
-  const data = await fetchMapsJson<PhotonResponse>(url, 'geocoder');
+  const data: PhotonResponse = env.GEOAPIFY_API_KEY
+    ? { features: await geoapifySearch(address, false) }
+    : await fetchMapsJson<PhotonResponse>(url, 'geocoder');
   const queryParts = address.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const features = (data.features ?? []).filter((feature) =>
     feature.geometry?.coordinates?.every(Number.isFinite),

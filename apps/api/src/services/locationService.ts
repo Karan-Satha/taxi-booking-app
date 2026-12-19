@@ -3,11 +3,14 @@ import { env } from '../config/env.js';
 import { HttpError } from '../middleware/errors.js';
 import { getSharedCache, setSharedCache } from './sharedCache.js';
 import { fetchMapsJson } from './mapsHttp.js';
+import { geoapifyReverse, geoapifySearch } from './geoapify.js';
 
 interface PhotonFeature {
   geometry?: { coordinates?: [number, number] };
   properties?: {
     osm_id?: number;
+    place_id?: string;
+    formatted?: string;
     name?: string;
     street?: string;
     housenumber?: string;
@@ -37,6 +40,7 @@ async function photon(url: URL): Promise<PhotonResponse> {
 }
 
 function addressLabel(properties: NonNullable<PhotonFeature['properties']>) {
+  if (properties.formatted) return properties.formatted;
   const street = [properties.housenumber, properties.street].filter(Boolean).join(' ');
   const main = properties.name && properties.name !== street ? properties.name : street || properties.name;
   const locality = properties.city || properties.district || properties.county || properties.state;
@@ -99,7 +103,7 @@ export function rankAddressSuggestions(query: string, features: PhotonFeature[])
       const score = relevanceScore(query, properties);
       if (score < 0) return [];
       const coordinates = feature.geometry?.coordinates?.join(',') ?? 'unknown';
-      return [{ id: String(properties.osm_id ?? `${coordinates}-${index}`), label, score }];
+      return [{ id: String(properties.osm_id ?? properties.place_id ?? `${coordinates}-${index}`), label, score }];
     })
     .sort((first, second) => second.score - first.score);
   const unique = new Map<string, AddressSuggestion>();
@@ -112,7 +116,8 @@ export function rankAddressSuggestions(query: string, features: PhotonFeature[])
 
 export async function searchAddresses(query: string): Promise<AddressSuggestion[]> {
   const queryHash = createHash('sha256').update(query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-GB')).digest('hex');
-  const key = `search:${queryHash}`;
+  const provider = env.GEOAPIFY_API_KEY ? 'geoapify' : 'photon';
+  const key = `search:${provider}:${queryHash}`;
   const fromCache = await getSharedCache<AddressSuggestion[]>(key);
   if (fromCache) return fromCache;
 
@@ -124,14 +129,17 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
   url.searchParams.set('lat', '51.5072');
   url.searchParams.set('lon', '-0.1276');
   url.searchParams.set('zoom', '8');
-  const result = await photon(url);
-  const suggestions = rankAddressSuggestions(query, result.features ?? []);
+  const features = env.GEOAPIFY_API_KEY
+    ? await geoapifySearch(query, true)
+    : (await photon(url)).features ?? [];
+  const suggestions = rankAddressSuggestions(query, features);
   await setSharedCache(key, suggestions, 3600);
   return suggestions;
 }
 
 export async function reverseGeocode(latitude: number, longitude: number): Promise<string> {
-  const key = `reverse:${latitude.toFixed(5)},${longitude.toFixed(5)}`;
+  const provider = env.GEOAPIFY_API_KEY ? 'geoapify' : 'photon';
+  const key = `reverse:${provider}:${latitude.toFixed(5)},${longitude.toFixed(5)}`;
   const fromCache = await getSharedCache<string>(key);
   if (fromCache) return fromCache;
 
@@ -139,8 +147,10 @@ export async function reverseGeocode(latitude: number, longitude: number): Promi
   url.searchParams.set('lat', String(latitude));
   url.searchParams.set('lon', String(longitude));
   url.searchParams.set('lang', 'en');
-  const result = await photon(url);
-  const properties = result.features?.[0]?.properties;
+  const features = env.GEOAPIFY_API_KEY
+    ? await geoapifyReverse(latitude, longitude)
+    : (await photon(url)).features ?? [];
+  const properties = features[0]?.properties;
   const label = properties ? addressLabel(properties) : '';
   if (!label)
     throw new HttpError(404, 'ADDRESS_NOT_FOUND', 'We could not find an address for your location.');

@@ -1096,7 +1096,8 @@ function BookingForm({ onStageChange }: { onStageChange?: (stage: BookingStage) 
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
               OpenStreetMap contributors
             </a>{" "}
-            · Search by Photon · Routes by OSRM
+            · Search by Photon or Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a>
+            {' '}· Routes by OSRM
           </p>
         </form>
       )}

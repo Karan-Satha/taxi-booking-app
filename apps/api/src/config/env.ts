@@ -18,6 +18,7 @@ const envSchema = z.object({
   TERMS_URL: optionalUrl,
   CANCELLATION_POLICY_URL: optionalUrl,
   GEOCODER_BASE_URL: z.string().url().default('https://photon.komoot.io'),
+  GEOAPIFY_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional()),
   ROUTER_BASE_URL: z.string().url().default('https://router.project-osrm.org'),
   MAPS_USER_AGENT: z.string().min(5).default('HeathrowDrive/2.0 (taxi booking application)'),
   FARE_CATALOG_URL: z
