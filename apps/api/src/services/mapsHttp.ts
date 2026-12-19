@@ -38,6 +38,16 @@ function errorCategory(error: unknown): string {
   return error.name;
 }
 
+function connectionTarget(error: unknown): { address?: string; port?: number } {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const detail = cause && typeof cause === 'object' ? cause : error;
+  if (!detail || typeof detail !== 'object') return {};
+  return {
+    address: 'address' in detail && typeof detail.address === 'string' ? detail.address : undefined,
+    port: 'port' in detail && typeof detail.port === 'number' ? detail.port : undefined,
+  };
+}
+
 export async function fetchMapsJson<T>(url: URL, service: MapsService): Promise<T> {
   let result: MapsResponse;
   try {
@@ -51,8 +61,10 @@ export async function fetchMapsJson<T>(url: URL, service: MapsService): Promise<
     } catch (ipv4Error) {
       console.warn('Maps connection failed', {
         service,
+        host: url.hostname,
         fetch: errorCategory(fetchError),
         ipv4: errorCategory(ipv4Error),
+        target: connectionTarget(ipv4Error),
       });
       throw new HttpError(
         502,
