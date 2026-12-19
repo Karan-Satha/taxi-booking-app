@@ -5,6 +5,7 @@ import { HttpError } from '../middleware/errors.js';
 import type { JourneyQuote, QuoteInput, VehicleOption } from '../types/booking.js';
 import { calculateFare } from './fareCalculator.js';
 import { getSharedCache, setSharedCache } from './sharedCache.js';
+import { fetchMapsJson } from './mapsHttp.js';
 import { quoteSchema } from '../validation/booking.js';
 
 interface FarePlan {
@@ -73,17 +74,7 @@ async function geocode(address: string): Promise<[number, number]> {
   url.searchParams.set('lon', '-0.1276');
   url.searchParams.set('zoom', '8');
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: 'application/geo+json, application/json', 'User-Agent': env.MAPS_USER_AGENT },
-    });
-  } catch {
-    throw new HttpError(502, 'GEOCODER_UNAVAILABLE', 'Address lookup is temporarily unavailable.');
-  }
-  if (!response.ok) throw new HttpError(502, 'GEOCODER_ERROR', 'Address lookup is temporarily unavailable.');
-  const data = (await response.json()) as PhotonResponse;
+  const data = await fetchMapsJson<PhotonResponse>(url, 'geocoder');
   const queryParts = address.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const features = (data.features ?? []).filter((feature) =>
     feature.geometry?.coordinates?.every(Number.isFinite),
@@ -124,18 +115,7 @@ async function getRoute(input: QuoteInput) {
   url.searchParams.set('alternatives', 'false');
   url.searchParams.set('steps', 'false');
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: 'application/json', 'User-Agent': env.MAPS_USER_AGENT },
-    });
-  } catch {
-    throw new HttpError(502, 'ROUTER_UNAVAILABLE', 'We could not calculate this route. Please try again.');
-  }
-  if (!response.ok)
-    throw new HttpError(502, 'ROUTER_ERROR', 'The route service could not calculate this journey.');
-  const result = (await response.json()) as OsrmResponse;
+  const result = await fetchMapsJson<OsrmResponse>(url, 'router');
   const route = result.routes?.[0];
   if (result.code !== 'Ok' || !route?.distance || !route.duration || route.duration <= 0) {
     throw new HttpError(422, 'ROUTE_NOT_FOUND', 'No driving route was found for those locations.');

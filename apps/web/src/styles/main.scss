@@ -576,6 +576,7 @@ input:focus-visible {
   line-height: 1.5;
   cursor: pointer;
 }
+.location-suggestions button[aria-selected='true'],
 .location-suggestions button:hover,
 .location-suggestions button:focus-visible {
   background: $blue-light;

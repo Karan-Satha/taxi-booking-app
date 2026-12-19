@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { env } from '../config/env.js';
 import { HttpError } from '../middleware/errors.js';
 import { getSharedCache, setSharedCache } from './sharedCache.js';
+import { fetchMapsJson } from './mapsHttp.js';
 
 interface PhotonFeature {
   geometry?: { coordinates?: [number, number] };
@@ -32,19 +33,7 @@ function serviceUrl(path: string) {
 }
 
 async function photon(url: URL): Promise<PhotonResponse> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: 'application/geo+json, application/json', 'User-Agent': env.MAPS_USER_AGENT },
-    });
-  } catch {
-    throw new HttpError(502, 'GEOCODER_UNAVAILABLE', 'Address suggestions are temporarily unavailable.');
-  }
-  if (!response.ok) {
-    throw new HttpError(502, 'GEOCODER_ERROR', 'Address suggestions are temporarily unavailable.');
-  }
-  return (await response.json()) as PhotonResponse;
+  return fetchMapsJson<PhotonResponse>(url, 'geocoder');
 }
 
 function addressLabel(properties: NonNullable<PhotonFeature['properties']>) {

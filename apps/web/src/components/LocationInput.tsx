@@ -28,6 +28,16 @@ export function LocationInput({
   const [focused, setFocused] = useState(false);
   const [serviceError, setServiceError] = useState('');
   const [searching, setSearching] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+
+  function selectSuggestion(suggestion: AddressSuggestion) {
+    onChange(suggestion.label);
+    onSelect(suggestion.label);
+    setSuggestions([]);
+    setActiveIndex(-1);
+    setFocused(false);
+    setServiceError('');
+  }
 
   useEffect(() => {
     const query = value.trim();
@@ -73,10 +83,15 @@ export function LocationInput({
   const hasError = Boolean(error || serviceError);
 
   return (
-    <label className={`field location-field location-field--${tone}`} htmlFor={id}>
-      <span className="field__label">
+    <div
+      className={`field location-field location-field--${tone}`}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
+    >
+      <label className="field__label" htmlFor={id}>
         {label} <span className="field__required" aria-hidden="true">*</span>
-      </span>
+      </label>
       <span className="field__control">
         <svg
           className={`field__pin-icon field__pin-icon--${tone}`}
@@ -94,14 +109,37 @@ export function LocationInput({
           placeholder={placeholder}
           value={value}
           onFocus={() => setFocused(true)}
-          onBlur={() => window.setTimeout(() => setFocused(false), 120)}
-          onChange={(event) => onChange(event.target.value)}
+          onClick={() => setFocused(true)}
+          onChange={(event) => {
+            setFocused(true);
+            setSuggestions([]);
+            setActiveIndex(-1);
+            setServiceError('');
+            onChange(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setFocused(false);
+              setActiveIndex(-1);
+            } else if (focused && suggestions.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+              event.preventDefault();
+              const direction = event.key === 'ArrowDown' ? 1 : -1;
+              setActiveIndex((index) => index < 0
+                ? direction > 0 ? 0 : suggestions.length - 1
+                : (index + direction + suggestions.length) % suggestions.length);
+            } else if (focused && suggestions.length && event.key === 'Enter') {
+              event.preventDefault();
+              selectSuggestion(suggestions[activeIndex < 0 ? 0 : activeIndex]);
+            }
+          }}
           required
+          role="combobox"
           aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-feedback` : undefined}
+          aria-describedby={`${id}-feedback`}
           aria-autocomplete="list"
           aria-expanded={focused && suggestions.length > 0}
           aria-controls={`${id}-suggestions`}
+          aria-activedescendant={focused && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
         />
       </span>
       {focused && suggestions.length > 0 && (
@@ -110,15 +148,13 @@ export function LocationInput({
             <button
               type="button"
               key={`${suggestion.id}-${index}`}
+              id={`${id}-option-${index}`}
               role="option"
-              aria-selected="false"
+              tabIndex={-1}
+              aria-selected={index === activeIndex}
+              onPointerDown={(event) => event.preventDefault()}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                onChange(suggestion.label);
-                onSelect(suggestion.label);
-                setSuggestions([]);
-                setFocused(false);
-              }}
+              onClick={() => selectSuggestion(suggestion)}
             >
               <span aria-hidden="true">⌖</span>
               {suggestion.label}
@@ -134,6 +170,6 @@ export function LocationInput({
       >
         {feedback}
       </small>
-    </label>
+    </div>
   );
 }
